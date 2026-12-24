@@ -1,0 +1,37 @@
+<!doctype html><html lang=en><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Mossback</title><style>
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{margin:0;background:#f3f1e6;color:#1d2618;font:17px/1.4 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}h1{margin:0;font-size:26px}
+#msg{min-height:3em;margin:8px 0;font-weight:600}#msg.bad{color:#b3261e}
+.card{background:#fffdf6;border-radius:12px;padding:14px;margin:12px 0}#up{font-size:34px;font-weight:700}
+#bars{display:flex;align-items:end;height:80px;gap:1px;margin-top:8px;border-bottom:2px solid #1d2618}#bars i{flex:1;max-width:14px;min-width:1px;background:#6b8f3f}
+#bars i.mid{background:#d9952b}#bars i.hi{background:#c0392b}small{color:#5b6152}
+button{font:600 19px system-ui,sans-serif;border:0;border-radius:11px;padding:18px 12px;color:#fff;background:#525a47;touch-action:manipulation}
+#row{display:grid;grid-template-columns:1fr 1fr;gap:10px}#go{background:#47682b;grid-column:1/3}#stop{background:#c62828;grid-column:1/3;padding:26px;font-size:24px}
+.w{grid-column:1/3}button:disabled{opacity:.45}p.q{margin:0 0 12px}
+input[type=number],select{width:4.2em;font:inherit;padding:4px}input[type=range]{width:100%;accent-color:#47682b;height:34px}
+</style><main><h1>Mossback</h1><p id=msg role=status>Connecting…</p>
+<div class=card><span id=up>0 ft</span> <small>up from the start. Roof slope: <span id=pitch>–</span></small><div id=bars></div><small>Taller bars are where the moss was thickest, starting from the bottom.</small></div>
+<div class=card><p class=q><label>Go up <input id=feet type=number min=2 max=17 value=8 inputmode=numeric> ft, stopping well short of the ridge</label></p>
+<p class=q><label>Brush it <select id=passes><option value=1>once<option value=2>twice<option value=3>3 times</select></label></p>
+<div id=row><button id=stop>STOP</button><button id=go>Start this strip</button>
+<label class=w>Facing the roof, steer: <span id=st>straight down the roof</span><input id=steer type=range min=-15 max=15 value=0></label>
+<button id=fwd>Hold: up</button><button id=rev>Hold: down</button><button id=here class=w>This is the start</button></div></div>
+<small>Everything should stop if this page closes or the phone sleeps, and the winch is meant to hold the robot where it is. Keep everyone, you included, out from below. Never pull on a stuck robot.</small></main>
+<script>
+const $=i=>document.getElementById(i),send=(p,d)=>fetch(p,{method:'POST',headers:{'X-Mossback':'1'},body:d?JSON.stringify(d):undefined}).then(r=>{if(!r.ok)throw r.status;return r.json()}).then(show);
+let busy=false,hold=0,running=false,lost=0;
+function show(s){lost=0;running=s.state!=='idle';$('msg').textContent=!running&&s.why?s.why:s.message;$('msg').className=!running&&s.why?'bad':'';
+$('up').textContent=s.feet.toFixed(1)+' ft';$('pitch').textContent=(12*Math.tan(s.pitch*Math.PI/180)).toFixed(0)+' in 12';$('go').disabled=!s.ready||running;$('here').disabled=running;
+$('bars').innerHTML=s.load.map(a=>{const f=Math.min(1,a/s.jam);return`<i class="${f>.8?'hi':f>.55?'mid':''}" style="height:${4+f*96}%"></i>`}).join('')}
+const fail=()=>{if(++lost>3){$('msg').textContent='No answer from the robot. It should have stopped. Move closer, but not below it.';$('msg').className='bad'}};
+setInterval(()=>{if(busy||document.hidden)return;busy=true;(hold?send('/drive',{want:hold}):send('/hello')).catch(fail).finally(()=>busy=false)},200);
+$('stop').onclick=()=>{hold=0;send('/stop').catch(fail)};$('go').onclick=()=>send('/start',{feet:+$('feet').value,passes:+$('passes').value}).catch(fail);
+$('here').onclick=()=>send('/start-here').catch(fail);
+$('steer').oninput=()=>{const v=+$('steer').value;$('st').textContent=v?Math.abs(v)+'°, top of the strip to the '+(v>0?'right':'left'):'straight down the roof'};
+$('steer').onchange=()=>send('/turn',{degrees:+$('steer').value}).catch(fail);
+for(const[b,v]of[['fwd',.6],['rev',-.6]]){$(b).onpointerdown=e=>{$(b).setPointerCapture(e.pointerId);hold=v};$(b).onpointerup=$(b).onpointercancel=()=>{hold=0;send('/stop').catch(fail)}}
+const halt=()=>{hold=0;send('/stop').catch(()=>{})};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt()});
+addEventListener('pagehide',halt);let wake;const awake=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});addEventListener('click',awake);
+</script></html>

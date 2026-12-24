@@ -1,0 +1,16 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  software:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest mpy-cross
+      - run: python -m pytest -q
+      - name: Check that it compiles for the Pico
+        run: for f in firmware/*.py; do python -m mpy_cross -march=armv6m -o /tmp/out.mpy "$f"; done
